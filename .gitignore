@@ -1,0 +1,16 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# jobscan user data: never commit a user's config, resume, or job search
+config.yaml
+resume.md
+tracking/
+.env

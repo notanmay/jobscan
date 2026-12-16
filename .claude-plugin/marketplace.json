@@ -1,0 +1,14 @@
+{
+  "name": "jobscan",
+  "description": "Job-board scanner that scores matches against your resume with Claude Code",
+  "owner": {
+    "name": "notanmay"
+  },
+  "plugins": [
+    {
+      "name": "jobscan",
+      "source": "./",
+      "description": "Scan job boards, score each match against your resume with Claude Code, and track them in a CSV. Dependency-free; needs an APIFY_TOKEN."
+    }
+  ]
+}

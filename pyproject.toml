@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jobscan"
+version = "0.1.0"
+description = "Scan job boards, score matches against your resume with Claude Code, track them in a CSV."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "jobscan contributors" }]
+keywords = ["jobs", "job-search", "apify", "claude-code", "resume"]
+# The jobscan process itself is dependency-free (stdlib only) so the plugin runs
+# with bare `python3`, no install step. The Indeed source needs JobSpy, which is
+# provisioned automatically into a private venv on first scan (see
+# jobscan.bootstrap) — it is NOT a dependency of this package.
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/notanmay/jobscan"
+
+[project.scripts]
+jobscan = "jobscan.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
