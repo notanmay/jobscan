@@ -4,6 +4,7 @@ These pin the output-field mappings so an actor schema drift (or a careless edit
 is caught here rather than silently producing blank companies/locations.
 """
 
+import threading
 from datetime import datetime
 
 import pytest
@@ -16,11 +17,11 @@ NAUKRI_ITEM = {
     "title": "Backend Engineer",
     "url": "https://www.naukri.com/job-listings-backend-engineer-301126503607",
     "company": {"id": 1, "name": "Neysa Networks"},
-    "locations": ["Bengaluru"],
+    "locations": [{"gId": "97", "localities": [], "label": "Bengaluru"}],
     "salary": {"label": "Not Disclosed", "currency": "INR"},
-    "experience": {"text": "1-3 Yrs", "minimum": 1, "maximum": 3},
-    "createdDateText": "3 Days Ago",
-    "createdDate": "2026-12-11 16:45:51",
+    "experience": {"text": "1-3 Yrs", "minimum": "1", "maximum": "3"},
+    "createdDateText": "2026-12-08 15:50:37",
+    "createdDate": 1796725237000,
     "description": {"full": "We at Neysa build network management software.",
                     "short": "network software"},
     "skills": {"preferred": ["Node.js"], "other": ["TypeScript"]},
@@ -31,11 +32,11 @@ def test_naukri_mapping():
     j = naukri._to_job(NAUKRI_ITEM)
     assert j.title == "Backend Engineer"
     assert j.company == "Neysa Networks"        # from nested company.name
-    assert j.location == "Bengaluru"            # from locations[] strings
+    assert j.location == "Bengaluru"            # from locations[].label
     assert j.salary == "Not Disclosed"          # from salary.label
     assert j.experience_required == "1-3 Yrs"   # from experience.text
     assert j.url.startswith("https://www.naukri.com/")
-    assert j.posted_at == "2026-12-11 16:45:51"  # exact date beats "3 Days Ago"
+    assert j.posted_at == "2026-12-08 15:50:37"  # the readable field, not epoch millis
     assert j.description.startswith("We at Neysa")  # from description.full
 
 
@@ -58,7 +59,7 @@ def test_naukri_search_input(monkeypatch):
                  results_wanted=100)
     naukri.search(cfg, "tok")
     assert [a for a, _ in calls] == ["valig/naukri-jobs-scraper"] * 2
-    first_input = calls[0][1]
+    first_input = min((i for _, i in calls), key=lambda i: i["keywords"] != "backend nodejs")
     assert first_input["keywords"] == "backend nodejs"
     assert first_input["location"] == "India"
     assert first_input["jobAge"] == "1"
@@ -159,7 +160,7 @@ def test_linkedin_search_runs_one_per_keyword(monkeypatch):
                  keywords=["a", "b", "c"], search_location="India",
                  freshness_days=1, results_wanted=100)
     linkedin.search(cfg, "tok")
-    assert [c["keywords"] for c in calls] == ["a", "b", "c"]
+    assert sorted(c["keywords"] for c in calls) == ["a", "b", "c"]  # run in parallel
     assert calls[0]["location"] == "India"
     assert calls[0]["datePosted"] == "past24Hours"
     assert calls[0]["scrapeCompany"] is False
@@ -189,6 +190,7 @@ def test_wellfound_searches_roles_in_region_with_a_cap(monkeypatch):
     assert runs[0]["location"] == "new-york"
     assert runs[0]["maxAgeMinutes"] == 1440
     assert runs[0]["maxItems"] == 50
+    assert runs[0]["enrichJobDetail"] is True  # without it no job has a description
 
 
 def test_spool_input_is_region_wide_and_within_actor_limits(monkeypatch):
@@ -223,9 +225,26 @@ def test_failed_keyword_keeps_results_already_paid_for(monkeypatch, capsys):
 @pytest.mark.parametrize("text,expected", [
     ("3 hours ago", "2026-12-15 09:00"),
     ("1 day ago", "2026-12-14 12:00"),
+    ("Just now", "2026-12-15 12:00"),
     ("30+ Days Ago", "2026-11-15 12:00"),
     ("2026-12-15", "2026-12-15"),
     ("", ""),
 ])
 def test_absolute_date(text, expected):
     assert base.absolute_date(text, now=datetime(2026, 12, 15, 12, 0)) == expected
+
+
+@pytest.mark.parametrize("stamp", ["1796725237", "1796725237000"])
+def test_absolute_date_handles_unix_timestamps(stamp):
+    expected = datetime.fromtimestamp(1796725237).strftime("%Y-%m-%d %H:%M")
+    assert base.absolute_date(stamp) == expected
+
+
+def test_phrases_run_in_parallel_but_keep_their_order():
+    both_started = threading.Barrier(2, timeout=5)  # breaks if run one at a time
+
+    def run(keyword):
+        both_started.wait()
+        return [keyword]
+
+    assert base.per_keyword(["a", "b"], run) == ["a", "b"]

@@ -9,6 +9,9 @@ dedupe/trust naming stays consistent regardless of what an adapter sets.
 
 from __future__ import annotations
 
+import sys
+import time
+
 from ..config import Config
 from ..models import Job
 from . import jobspy_source, linkedin, naukri, spool, wellfound
@@ -35,11 +38,14 @@ def run_sources(config: Config, token: str) -> tuple[list[Job], dict[str, str]]:
         if module is None:
             errors[name] = "unknown source (not in registry)"
             continue
+        started = time.monotonic()
         try:
             found = module.search(config, token)
         except Exception as e:  # noqa: BLE001 - isolate per-source failures
             errors[name] = f"{type(e).__name__}: {e}"
             continue
+        minutes = (time.monotonic() - started) / 60
+        print(f"  {name}: {len(found)} results in {minutes:.1f} min", file=sys.stderr, flush=True)
         for job in found:
             job.source = name
             jobs.append(job)

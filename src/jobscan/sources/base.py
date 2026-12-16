@@ -5,10 +5,13 @@ from __future__ import annotations
 import math
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from ..models import Job
+
+MAX_PARALLEL = 4  # Apify plans cap concurrent runs, and four is safely under the limit we hit
 
 _RELATIVE = re.compile(r"(\d+)\+?\s*(minute|hour|day|week|month)s?\s+ago", re.IGNORECASE)
 _UNIT = {
@@ -21,17 +24,24 @@ _UNIT = {
 
 
 def per_keyword(keywords: list[str], run: Callable[[str], list[Job]]) -> list[Job]:
-    """Run one search per phrase, keeping finished results if a later phrase fails.
+    """Run one search per phrase, in parallel, keeping the rest if one fails.
 
-    Each run is paid for, so a failure is only raised when nothing came back.
+    Each run is paid for, so a failure is only raised when nothing came back. Runs
+    spend minutes waiting on Apify, so doing them one by one multiplies the wait.
     """
+    def attempt(keyword: str) -> tuple[list[Job], str]:
+        try:
+            return run(keyword), ""
+        except Exception as e:  # noqa: BLE001 - isolate per-phrase failures
+            return [], f"{keyword!r}: {e}"
+
     jobs: list[Job] = []
     failures: list[str] = []
-    for keyword in keywords:
-        try:
-            jobs.extend(run(keyword))
-        except Exception as e:  # noqa: BLE001 - isolate per-phrase failures
-            failures.append(f"{keyword!r}: {e}")
+    with ThreadPoolExecutor(max_workers=MAX_PARALLEL) as pool:
+        for found, failure in pool.map(attempt, keywords):  # keeps keyword order
+            jobs.extend(found)
+            if failure:
+                failures.append(failure)
     if failures and not jobs:
         raise RuntimeError("; ".join(failures))
     for failure in failures:
@@ -40,15 +50,20 @@ def per_keyword(keywords: list[str], run: Callable[[str], list[Job]]) -> list[Jo
 
 
 def absolute_date(text: str, now: datetime | None = None) -> str:
-    """Turn "3 hours ago" into a timestamp; leave any other format untouched.
+    """Turn "3 hours ago" or a Unix timestamp into a date; leave other formats alone.
 
     The tracker outlives the scan, so a relative age is wrong by the next day and
     can't be sorted against the ISO dates other boards return.
     """
+    if re.fullmatch(r"\d{10}|\d{13}", text):  # seconds or milliseconds
+        return datetime.fromtimestamp(int(text[:10])).strftime("%Y-%m-%d %H:%M")
+    now = now or datetime.now()
+    if text.lower() == "just now":
+        return now.strftime("%Y-%m-%d %H:%M")
     m = _RELATIVE.search(text)
     if not m:
         return text
-    posted = (now or datetime.now()) - int(m.group(1)) * _UNIT[m.group(2).lower()]
+    posted = now - int(m.group(1)) * _UNIT[m.group(2).lower()]
     return posted.strftime("%Y-%m-%d %H:%M")
 
 

@@ -26,6 +26,9 @@ def search(config: Config, token: str) -> list[Job]:
         "maxAgeMinutes": config.freshness_days * 24 * 60,
         "maxItems": config.results_wanted,
         "descriptionFormat": "text",
+        # Listings come without descriptions. This fetches each job page; most are
+        # blocked, but only successes are charged.
+        "enrichJobDetail": True,
     }
     return [_to_job(it) for it in apify.run_actor(ACTOR, run_input, token)]
 

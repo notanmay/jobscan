@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -27,6 +28,10 @@ class _TransientError(ApifyError):
     """Worth retrying: rate limit, 5xx, or a dropped connection."""
 
 
+class _NotSentError(_TransientError):
+    """The request never reached Apify, so even a POST is safe to repeat."""
+
+
 def _request(method: str, url: str, token: str, body: dict | None = None):
     data = None
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
@@ -39,24 +44,33 @@ def _request(method: str, url: str, token: str, body: dict | None = None):
             payload = resp.read()
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:500]
-        kind = _TransientError if e.code == 429 or e.code >= 500 else ApifyError
+        if e.code == 429:  # refused outright, nothing was started
+            kind = _NotSentError
+        else:
+            kind = _TransientError if e.code >= 500 else ApifyError
         raise kind(f"Apify {method} {url} -> HTTP {e.code}: {detail}") from e
     except (OSError, http.client.HTTPException) as e:  # URLError, timeouts, resets
-        raise _TransientError(f"Apify {method} {url} failed: {e}") from e
+        cause = getattr(e, "reason", e)
+        never_sent = isinstance(cause, (socket.gaierror, ConnectionRefusedError))
+        kind = _NotSentError if never_sent else _TransientError
+        raise kind(f"Apify {method} {url} failed: {e}") from e
     if not payload:
         return {}
     return json.loads(payload)
 
 
-def _get(url: str, token: str, attempts: int = 4):
-    """GET with retries, so one blip doesn't throw away a run already paid for.
+def _retry(method: str, url: str, token: str, body: dict | None = None, attempts: int = 4):
+    """Send a request, riding out network blips.
 
-    Only for GETs: retrying the POST that starts a run could start (and bill) two.
+    A GET is retried after any transient error, so one blip doesn't throw away a run
+    already paid for. A POST starts a run, so it is only retried when the first try
+    certainly never arrived; otherwise we could start (and bill) two.
     """
+    retryable = _TransientError if method == "GET" else _NotSentError
     for attempt in range(1, attempts + 1):
         try:
-            return _request("GET", url, token)
-        except _TransientError:
+            return _request(method, url, token, body)
+        except retryable:
             if attempt == attempts:
                 raise
             time.sleep(2 ** attempt)
@@ -84,7 +98,7 @@ def run_actor(
     REST API expects.
     """
     actor_path = actor.replace("/", "~")
-    started = _request("POST", f"{API}/acts/{actor_path}/runs", token, run_input)
+    started = _retry("POST", f"{API}/acts/{actor_path}/runs", token, run_input)
     run = started.get("data", {})
     run_id = run.get("id")
     dataset_id = run.get("defaultDatasetId")
@@ -100,9 +114,9 @@ def run_actor(
             _abort(run_id, token)
             raise ApifyError(f"Actor {actor} run {run_id} did not finish in {timeout}s")
         time.sleep(poll)
-        status = _get(f"{API}/actor-runs/{run_id}", token).get("data", {}).get("status", "")
+        status = _retry("GET", f"{API}/actor-runs/{run_id}", token).get("data", {}).get("status", "")
 
-    items = _get(f"{API}/datasets/{dataset_id}/items?clean=true&format=json", token)
+    items = _retry("GET", f"{API}/datasets/{dataset_id}/items?clean=true&format=json", token)
     if isinstance(items, dict):  # error-shaped or empty
         return []
     return items

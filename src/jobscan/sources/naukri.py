@@ -48,7 +48,7 @@ def _to_job(it: dict) -> Job:
         company=dig(it, "company.name", "companyDetail.name", "basicInfo.companyName"),
         location=locations_str(it.get("locations")) or first(it, "location"),
         url=first(it, "url"),
-        posted_at=absolute_date(first(it, "createdDate", "createdDateText")),
+        posted_at=absolute_date(first(it, "createdDateText", "createdDate")),
         salary=dig(it, "salary.label", "salaryDetail.label"),
         experience_required=first(exp, "text") or _exp_range(exp),
         description=dig(it, "description.full", "description.short")

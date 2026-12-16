@@ -37,19 +37,21 @@ Arguments the user passed: $ARGUMENTS
 3. If the folder is a git repository, offer to add `config.yaml`, `resume.md` and
    `tracking/` to `.gitignore`, so their job search isn't committed.
 4. Show them the config and say that a scan costs money on their Apify account, at most
-   about $1.40 with the default settings. Scan once they agree.
+   about 1.55 US dollars with the default settings. Scan once they agree.
 
 ## Workflow
 
 1. **Scan.** Run `JOBSCAN scan` **as a background command** with the longest `timeout`
-   allowed (7200000 ms). A full scan can take many
-   minutes, and nothing is saved until it ends, so a foreground timeout would lose results
+   allowed (7200000 ms). A full scan can take half
+   an hour, and nothing is saved until it ends, so a foreground timeout would lose results
    the user already paid for. The first scan also installs the Indeed backend (one time).
    - No `config.yaml`: do the first-time setup above before scanning.
-   - `APIFY_TOKEN` is not set: tell the user to export it in their shell, and stop. Never
-     ask them to paste the token into the chat, and never print it.
+   - `APIFY_TOKEN`: don't check for it yourself; `scan` does, before spending anything. If
+     it says the token is not set, tell the user to export it in their shell and restart
+     Claude Code, then stop. Never ask them to paste it into the chat, and never print it.
    - Lines starting with `!` are boards or searches that failed. Report them; the other
-     boards' results are still saved.
+     boards' results are still saved. Offer to rerun just a failed board with `--source`
+     instead of repeating, and paying for, the whole scan.
    - To scan one board, add `--source wellfound` (repeatable). To look back further for one
      scan, add `--days 7`.
 
@@ -72,6 +74,8 @@ Arguments the user passed: $ARGUMENTS
 
 3. **Score each job in the batch against the resume** with the rubric below. Base every
    score strictly on the resume's actual content. Never invent experience it doesn't show.
+   If `description` is empty (common on Wellfound), judge the title, company and location
+   only, give at most 3 stars, and start `reason` with "No description:".
 
 4. **Write the scores back**, then return to step 2 for the next batch. Save a JSON array to
    `tracking/scores.json` (or next to the tracker, if `output` points elsewhere), run

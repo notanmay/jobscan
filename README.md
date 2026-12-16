@@ -47,13 +47,13 @@ scans the boards, rates the new jobs, and shows you the best matches.
 You can also just ask, for example "scan only Wellfound for the last 7 days" or "score the
 next 20 jobs".
 
-A full scan can take many minutes. It runs in the background, so leave Claude Code open until
+A full scan can take half an hour. It runs in the background, so leave Claude Code open until
 it finishes.
 
 ## What it costs
 
 - **Apify** charges per job found. The example config (4 search phrases, up to 100 results
-  each) costs **at most about $1.40 per scan** at Apify's free-plan prices as of December
+  each) costs **at most about $1.55 per scan** at Apify's free-plan prices as of December
   2026. LinkedIn is over half of that.
 - **Claude** usage counts toward your normal plan limits. Rating hundreds of jobs uses a lot,
   so Claude asks how many to rate when there are more than about 50.
@@ -71,6 +71,9 @@ To spend less, lower `results_wanted`, remove some `keywords`, or turn off a boa
 | Company career pages | `roles` | paid | Apify `spool/job-search` |
 
 If one board fails, the others still run and their results are saved.
+
+Most Wellfound jobs come without a description, because the site blocks it. Those are capped at
+3 stars and marked "No description", so open the link to judge them yourself.
 
 ## Settings
 
@@ -126,6 +129,7 @@ poor fit are marked `filtered` and never rated.
 | `HTTP 401` | The Apify token is wrong or expired. |
 | `HTTP 402`, or every paid board fails | Your Apify credit has probably run out. |
 | `Indeed needs Python 3.10+` | Install a newer Python, for example `brew install python`. |
+| One board failed | Ask Claude to scan just that board again, so you don't pay for the others twice. |
 | Few or no results | Raise `freshness_days`, or use fewer words in each `keywords` phrase. |
 
 ## Use it without Claude Code
