@@ -128,7 +128,7 @@ def _combine(a: dict, b: dict) -> dict:
 def _status_rank(row: dict) -> int:
     """Lower wins when rows are combined: what the user set beats what jobscan set."""
     order = ["applied", "interested", "<any other user status>", "rejected", "ignored",
-             "scored", "new", "filtered", ""]
+             "scored", "picked", "new", "filtered", ""]
     status = row.get("status") or ""
     return order.index(status if status in order else "<any other user status>")
 
@@ -235,6 +235,17 @@ def _write(output: Path, rows: dict[str, dict], descriptions: dict[str, str]) ->
     tmp_sidecar.write_text(json.dumps(descriptions, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp_sidecar, sidecar)
     os.replace(tmp_csv, output)
+
+
+def pick(output: Path, job_ids: list[str]) -> int:
+    """Mark unrated jobs as chosen for rating. Returns how many were marked."""
+    rows, descriptions, renamed = _load(output)
+    chosen = [rows.get(renamed.get(i, i)) for i in job_ids]
+    chosen = [row for row in chosen if row and row.get("status") == "new"]
+    for row in chosen:
+        row["status"] = "picked"
+    _write(output, rows, descriptions)
+    return len(chosen)
 
 
 def apply_scores(output: Path, scores: list[dict]) -> dict:

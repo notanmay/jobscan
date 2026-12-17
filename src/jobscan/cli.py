@@ -3,12 +3,14 @@
 Subcommands:
   init          scaffold a config.yaml
   scan          scan all enabled boards -> merge into the tracker CSV
-  pending       print resume + unscored jobs as JSON (for Claude to score)
+  shortlist     list the day's new jobs, one line each (for Claude to pick from)
+  pick          choose which of them to rate
+  pending       print resume + the jobs to rate as JSON (for Claude to score)
   apply-scores  write Claude's scores back into the tracker
   show          print a digest of tracked jobs
 
 Scoring itself is NOT done here; Claude Code does it via the bundled plugin,
-calling `pending` then `apply-scores`.
+calling `shortlist`, `pick`, `pending` then `apply-scores`.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from pathlib import Path
 from . import config as cfgmod
 from . import dedupe as dedupemod
 from . import profile as profilemod
+from . import shortlist
 from . import tracker as trackermod
 from .prescore import prescore
 from .sources import REGISTRY, run_sources
@@ -59,6 +62,7 @@ sources:                       # all on by default; set false to skip a board
   naukri: true
   spool: true
   wellfound: true
+rate_per_day: 50               # Claude picks and rates the best N new jobs a day (0 = all)
 min_stars: 3                   # only show jobs Claude rated this high or better (1-5)
 output: tracking/tracker.csv  # all of jobscan's files go in this folder
 prescore:
@@ -149,10 +153,17 @@ def cmd_pending(args) -> int:
     descriptions = trackermod.read_descriptions(cfg.output_path)
     resume_text = cfg.resume_path.read_text(encoding="utf-8", errors="replace")
 
+    unrated = [row for row in rows.values() if row.get("status") == "new"]
+    selected = [row for row in rows.values() if row.get("status") == "picked"]
+    jobs, allowed = shortlist.choices(rows, cfg.rate_per_day)
+    if len(jobs) <= allowed:  # few enough to rate them all, so there was nothing to pick
+        selected += jobs
+    # Best pre-score first, so a batch (--limit) starts with the likeliest matches.
+    selected = shortlist.best_first(selected)
+
     pending = []
-    for jid, row in rows.items():
-        if row.get("status") != "new":
-            continue
+    for row in selected[:args.limit]:
+        jid = row["job_id"]
         pending.append({
             "job_id": jid,
             "title": row.get("title", ""),
@@ -162,17 +173,57 @@ def cmd_pending(args) -> int:
             "url": row.get("url", ""),
             "description": descriptions.get(jid) or row.get("description_excerpt", ""),
         })
-    # Best pre-score first, so a batch (--limit) starts with the likeliest matches.
-    pending.sort(key=lambda j: _float(rows[j["job_id"]].get("prescore")), reverse=True)
-
     payload = {
         "resume": resume_text,
         "roles": cfg.roles,
         "experience": {"min": cfg.exp_min, "max": cfg.exp_max},
-        "pending_count": len(pending),
-        "jobs": pending[:args.limit] if args.limit else pending,
+        "pending_count": len(selected),
+        "not_selected": sum(row not in selected for row in unrated),
+        "jobs": pending,
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2 if args.pretty else None))
+    return 0
+
+
+def cmd_shortlist(args) -> int:
+    try:
+        cfg = cfgmod.load(args.config)
+    except cfgmod.ConfigError as e:
+        return _err(str(e))
+
+    rows = trackermod.read_rows(cfg.output_path)
+    jobs, allowed = shortlist.choices(rows, cfg.rate_per_day)
+    if args.more:
+        jobs, allowed = [r for r in rows.values() if r.get("status") == "new"], args.more
+    if not jobs or not allowed or len(jobs) <= allowed:
+        print("Nothing to choose. Go on with `jobscan pending`.")
+        return 0
+
+    pages = shortlist.pages(jobs, trackermod.read_descriptions(cfg.output_path))
+    if args.page > len(pages):
+        return _err(f"there are only {len(pages)} pages")
+    print(f"{len(jobs)} unrated jobs. Pick the best {allowed} with `jobscan pick <job_id> ...`.")
+    if len(jobs) > shortlist.MAX_JOBS:
+        print(f"Only the {shortlist.MAX_JOBS} likeliest are listed.")
+    print(f"Page {args.page} of {len(pages)}. Read every page before picking.\n"
+          "job_id | title | company | location | years asked | start of the requirements")
+    print(pages[args.page - 1], end="")
+    return 0
+
+
+def cmd_pick(args) -> int:
+    try:
+        cfg = cfgmod.load(args.config)
+    except cfgmod.ConfigError as e:
+        return _err(str(e))
+
+    ids = list(dict.fromkeys(i for arg in args.job_ids for i in arg.replace(",", " ").split()))
+    _, allowed = shortlist.choices(trackermod.read_rows(cfg.output_path), cfg.rate_per_day)
+    allowed = args.more or allowed
+    if len(ids) > allowed:
+        return _err(f"{len(ids)} jobs given but only {allowed} may be picked; nothing was saved")
+    picked = trackermod.pick(cfg.output_path, ids)
+    print(f"Picked {picked} jobs to rate ({len(ids) - picked} skipped: unknown or already rated).")
     return 0
 
 
@@ -286,8 +337,21 @@ def build_parser() -> argparse.ArgumentParser:
                     help="override freshness_days for this scan")
     ps.set_defaults(func=cmd_scan)
 
+    pl = sub.add_parser("shortlist", parents=[common],
+                        help="list the day's new jobs, one line each, to pick from")
+    pl.add_argument("--page", type=_positive_int, default=1, help="which page to print")
+    pl.add_argument("--more", type=_positive_int, metavar="N",
+                    help="choose N more from every unrated job, beyond rate_per_day")
+    pl.set_defaults(func=cmd_shortlist)
+
+    pk = sub.add_parser("pick", parents=[common], help="choose which jobs to rate")
+    pk.add_argument("job_ids", nargs="+", metavar="job_id")
+    pk.add_argument("--more", type=_positive_int, metavar="N",
+                    help="allow N picks, beyond rate_per_day")
+    pk.set_defaults(func=cmd_pick)
+
     pp = sub.add_parser("pending", parents=[common],
-                        help="emit resume + unscored jobs as JSON")
+                        help="emit resume + the jobs to score as JSON")
     pp.add_argument("--limit", type=_positive_int,
                     help="emit at most N jobs, best pre-score first")
     pp.add_argument("--pretty", action="store_true", help="indent the JSON")

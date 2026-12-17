@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 from ..models import Job
 
-MAX_PARALLEL = 4  # Apify plans cap concurrent runs, and four is safely under the limit we hit
+MAX_PARALLEL = 4  # Apify plans cap concurrent runs
 
 _RELATIVE = re.compile(r"(\d+)\+?\s*(minute|hour|day|week|month)s?\s+ago", re.IGNORECASE)
 _UNIT = {

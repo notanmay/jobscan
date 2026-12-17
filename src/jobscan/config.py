@@ -39,6 +39,7 @@ class Config:
     sources: dict[str, bool] = field(default_factory=lambda: dict(DEFAULT_SOURCES))
     output: str = "tracking/tracker.csv"
     prescore_min_keep: float = 0.2
+    rate_per_day: int = 50       # how many of a day's new jobs Claude rates
     min_stars: int = 0           # `show` hides jobs rated below this
 
     # resolved paths (filled by load)
@@ -115,6 +116,9 @@ def _build(raw: dict, p: Path) -> Config:
     if not 0 <= min_keep <= 1:  # above 1, every job would be silently filtered out
         raise ValueError(f"`prescore.min_keep` must be between 0 and 1, not {min_keep:g}. "
                          "For a star rating, set `min_stars` instead and leave this at 0.2")
+    rate_per_day = int(raw.get("rate_per_day", 50))
+    if rate_per_day < 0:
+        raise ValueError(f"`rate_per_day` must be 0 (no limit) or more, not {rate_per_day}")
     min_stars = int(raw.get("min_stars", 0))
     if not 0 <= min_stars <= 5:
         raise ValueError(f"`min_stars` must be between 0 and 5, not {min_stars}")
@@ -134,6 +138,7 @@ def _build(raw: dict, p: Path) -> Config:
         sources=sources,
         output=str(raw.get("output", "tracking/tracker.csv")),
         prescore_min_keep=min_keep,
+        rate_per_day=rate_per_day,
         min_stars=min_stars,
         base_dir=p.parent,
     )

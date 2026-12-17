@@ -29,6 +29,7 @@ sources:                       # all on by default; set false to skip a board
   naukri: true
   spool: true
   wellfound: true
+rate_per_day: 50               # Claude picks and rates the best N new jobs a day (0 = all)
 min_stars: 3                   # only show jobs Claude rated this high or better (1-5)
 output: tracking/tracker.csv  # all of jobscan's files go in this folder
 prescore:

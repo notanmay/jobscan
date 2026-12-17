@@ -5,4 +5,4 @@ CSV tracker, a cheap pre-score). The relevance scoring itself is done by Claude
 Code via the bundled plugin/skill, not by this package.
 """
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"

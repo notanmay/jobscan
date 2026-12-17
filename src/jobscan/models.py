@@ -23,7 +23,7 @@ CSV_COLUMNS = [
     "missing_skills",    # "; "-joined
     "score_reason",      # one line
     "prescore",          # 0..1 deterministic stage-1 signal
-    "status",            # new | scored | filtered | applied | rejected | interested
+    "status",            # new | picked | scored | filtered | applied | rejected | interested
     "notes",             # user-owned, free text
     "first_seen",        # YYYY-MM-DD
     "last_seen",         # YYYY-MM-DD

@@ -74,9 +74,7 @@ def _mentions(haystack: str, skill: str) -> bool:
 
 def _exp_fit(job: Job, profile: Profile, config: Config) -> float:
     """1 when the years asked for fit the user's band, falling to 0 as they move away."""
-    lo, hi = _parse_exp(job.experience_required)
-    if lo is None and hi is None:
-        lo, hi = _years_in_text(job.description)
+    lo, hi = _years(job)
 
     # A title the user already holds or is looking for says nothing about a mismatch.
     own = set().union(*(_tokens(t) for t in [*config.roles, *profile.titles]))
@@ -95,6 +93,21 @@ def _exp_fit(job: Job, profile: Profile, config: Config) -> float:
     hi = hi if hi is not None else 99
     gap = max(lo - config.exp_max, config.exp_min - hi, 0)
     return max(0.0, 1.0 - gap / 2) if gap else 1.0
+
+
+def _years(job: Job):
+    lo, hi = _parse_exp(job.experience_required)
+    if lo is None and hi is None:
+        lo, hi = _years_in_text(job.description)
+    return lo, hi
+
+
+def years_asked(job: Job) -> str:
+    """The experience a job asks for, such as "3-5 years", or "" if it doesn't say."""
+    lo, hi = _years(job)
+    if lo is None:
+        return ""
+    return f"{lo}-{hi} years" if hi is not None else f"{lo}+ years"
 
 
 def _years_in_text(text: str):

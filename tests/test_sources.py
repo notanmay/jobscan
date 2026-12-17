@@ -1,4 +1,4 @@
-"""Mapper tests built from REAL Apify actor output captured 2026-12-09.
+"""Mapper tests, using the shape of real Apify actor output.
 
 These pin the output-field mappings so an actor schema drift (or a careless edit)
 is caught here rather than silently producing blank companies/locations.

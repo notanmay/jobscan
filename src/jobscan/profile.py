@@ -1,4 +1,4 @@
-"""Parse a resume (oh-my-cv 'format A': YAML frontmatter + ## sections).
+"""Parse a resume (markdown with `##` sections; oh-my-cv frontmatter is optional).
 
 This extracts only what the deterministic pre-score needs: skills, past titles,
 location and years-of-experience. The *full raw resume text* is what gets handed

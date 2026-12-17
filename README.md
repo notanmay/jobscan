@@ -57,7 +57,8 @@ jobscan is free and open source. Running it uses two services you pay for yourse
 - **Apify** charges your account for the scrapers (called Actors) that jobscan runs, based
   mostly on how many jobs they return. Prices are on each Actor's Apify page. Indeed is free.
 - **Claude** usage counts toward your normal plan limits. Rating hundreds of jobs uses a lot,
-  so Claude asks how many to rate when there are more than about 50.
+  so Claude skims the day's new jobs, picks the best 50 and rates only those. Change that
+  with `rate_per_day`.
 
 To spend less, lower `results_wanted`, remove some `keywords`, or turn off a board.
 
@@ -91,6 +92,7 @@ These are the `config.yaml` settings you are most likely to change.
 | `experience` | Your range in years |
 | `freshness_days` | How recent a posting must be |
 | `results_wanted` | Maximum results per search |
+| `rate_per_day` | How many of each day's new jobs Claude picks and rates. The rest stay in the tracker, unrated. `0` rates all. |
 | `min_stars` | Only show jobs rated this high or better, such as `3` |
 | `sources` | Turn boards on or off |
 
@@ -146,7 +148,9 @@ cd jobscan && pip install -e .
 jobscan init                                # write a config.yaml
 jobscan scan                                # scan and update the tracker
 jobscan scan --source wellfound --days 7    # one board, looking further back
-jobscan pending --pretty --limit 4          # resume and unrated jobs, as JSON
+jobscan shortlist                           # the day's new jobs, one line each
+jobscan pick <job_id> <job_id>              # choose which ones to rate
+jobscan pending --pretty --limit 4          # resume and the picked jobs, as JSON
 jobscan apply-scores scores.json            # save ratings
 jobscan show                                # list jobs rated min_stars or better
 ```

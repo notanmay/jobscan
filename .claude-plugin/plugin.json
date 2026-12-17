@@ -1,6 +1,6 @@
 {
   "name": "jobscan",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Scan job boards, score each match against your resume, and track them in a CSV. Claude Code does the scoring, so there is no separate LLM API key. Scanning needs an Apify token.",
   "author": {
     "name": "jobscan contributors"
