@@ -7,6 +7,7 @@ import re
 from typing import Iterable
 
 from .models import Job
+from .places import canonical
 
 # Higher = more trusted. ATS-direct (spool) is the most reliable and the most
 # ghost-job-resistant, so it wins when the same role shows up from two sources.
@@ -27,8 +28,17 @@ def job_id(company: str, title: str, location: str) -> str:
     """Short, stable id derived from the fields a human uses to tell jobs apart.
 
     Deliberately ignores source and url so the same posting from LinkedIn and
-    from the company's ATS collapses to one id.
+    from the company's ATS collapses to one id, however each writes the city.
     """
+    return _hash(company, title, canonical(location))
+
+
+def legacy_job_id(company: str, title: str, location: str) -> str:
+    """The id versions up to 0.1.1 gave this job, from the location as written."""
+    return _hash(company, title, location)
+
+
+def _hash(company: str, title: str, location: str) -> str:
     raw = f"{_norm(company)}|{_norm(title)}|{_norm(location)}"
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
 

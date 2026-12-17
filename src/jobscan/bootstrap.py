@@ -14,7 +14,26 @@ import subprocess
 import sys
 from pathlib import Path
 
-JOBSPY_SPEC = "python-jobspy>=1.5.0"
+# The release jobscan is tested with. Pinned so a new one can't break Indeed for everyone
+# at once. To move to a newer one: change this, run a live Indeed scan, release jobscan.
+JOBSPY_VERSION = "1.5.0"
+REQUIREMENTS = [
+    f"python-jobspy=={JOBSPY_VERSION}",
+    # JobSpy sets no upper limits itself. These allow fixes but not the next breaking
+    # release; exact pins would rule out the older Pythons these packages have dropped.
+    "beautifulsoup4<5",
+    "curl_cffi<0.18",
+    "markdownify<2",
+    "numpy<3",
+    "pandas<4",
+    "pydantic<3",
+    "requests<3",
+]
+# Another version counts as not ready, so a changed pin also reaches existing installs.
+READY_CHECK = (
+    "import sys, jobspy; from importlib.metadata import version; "
+    f"sys.exit(version('python-jobspy') != '{JOBSPY_VERSION}')"
+)
 MIN_PYTHON = (3, 10)  # JobSpy's floor; jobscan itself runs on 3.9 (stock macOS)
 
 
@@ -70,13 +89,13 @@ def _base_python() -> str:
 
 
 def ensure_jobspy_python() -> str:
-    """Return the path to a Python that can `import jobspy`, installing it if needed.
+    """Return the path to a Python with the pinned JobSpy, installing it if needed.
 
     Raises BootstrapError with an actionable message if provisioning fails.
     """
     venv = _data_dir() / "jobspy-venv"
     py = str(_venv_python(venv))
-    if _probe(py, "import jobspy"):
+    if _probe(py, READY_CHECK):
         return py
 
     base = _base_python()
@@ -87,7 +106,7 @@ def ensure_jobspy_python() -> str:
         subprocess.run([base, "-m", "venv", "--clear", str(venv)],
                        check=True, capture_output=True, timeout=300)
         subprocess.run([py, "-I", "-m", "pip", "install", "--quiet",
-                        "--disable-pip-version-check", JOBSPY_SPEC],
+                        "--disable-pip-version-check", *REQUIREMENTS],
                        check=True, capture_output=True, timeout=900)
     except subprocess.CalledProcessError as e:
         detail = (e.stderr or b"").decode("utf-8", "replace").strip()[-800:]
@@ -98,7 +117,7 @@ def ensure_jobspy_python() -> str:
     except (OSError, subprocess.SubprocessError) as e:
         raise BootstrapError(f"Could not provision the Indeed backend (JobSpy): {e}") from e
 
-    if not _probe(py, "import jobspy"):
+    if not _probe(py, READY_CHECK):
         raise BootstrapError(
             "Installed JobSpy but still cannot import it; the Indeed backend is unavailable."
         )

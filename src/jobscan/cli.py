@@ -109,6 +109,7 @@ def cmd_scan(args) -> int:
     if problem:
         return _err(problem)
     prof = profilemod.load(cfg.resume_path)
+    trackermod.read_rows(cfg.output_path)  # an unusable tracker must stop us before we pay
 
     print(f"Scanning {', '.join(cfg.enabled_sources())} ...", file=sys.stderr)
     jobs, errors = run_sources(cfg, token)
@@ -305,7 +306,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except trackermod.TrackerError as e:
+        return _err(str(e))
 
 
 if __name__ == "__main__":

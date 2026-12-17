@@ -161,3 +161,11 @@ def test_show_hides_jobs_below_min_stars(cfg_path, capsys):
 
     cli.main(["show", "--min-stars", "0", "--config", str(cfg_path)])
     assert "Poor" in capsys.readouterr().out
+
+
+def test_unusable_tracker_stops_a_scan_before_it_costs_money(cfg_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "run_sources", lambda *a: pytest.fail("scanned anyway"))
+    cfg_path.write_text(cfg_path.read_text() + "output: t.csv\n")
+    cfg_path.with_name("t.csv").write_text("title,notes\nSRE,mine\n")
+    assert cli.main(["scan", "--config", str(cfg_path)]) == 1
+    assert "job_id" in capsys.readouterr().err
