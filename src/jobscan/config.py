@@ -39,6 +39,7 @@ class Config:
     sources: dict[str, bool] = field(default_factory=lambda: dict(DEFAULT_SOURCES))
     output: str = "tracking/tracker.csv"
     prescore_min_keep: float = 0.2
+    min_stars: int = 0           # `show` hides jobs rated below this
 
     # resolved paths (filled by load)
     base_dir: Path = field(default_factory=Path.cwd)
@@ -113,7 +114,10 @@ def _build(raw: dict, p: Path) -> Config:
     min_keep = float(prescore.get("min_keep", 0.2))
     if not 0 <= min_keep <= 1:  # above 1, every job would be silently filtered out
         raise ValueError(f"`prescore.min_keep` must be between 0 and 1, not {min_keep:g}. "
-                         "It isn't a star rating; 0.2 is a good value")
+                         "For a star rating, set `min_stars` instead and leave this at 0.2")
+    min_stars = int(raw.get("min_stars", 0))
+    if not 0 <= min_stars <= 5:
+        raise ValueError(f"`min_stars` must be between 0 and 5, not {min_stars}")
 
     return Config(
         resume=str(raw["resume"]),
@@ -130,6 +134,7 @@ def _build(raw: dict, p: Path) -> Config:
         sources=sources,
         output=str(raw.get("output", "tracking/tracker.csv")),
         prescore_min_keep=min_keep,
+        min_stars=min_stars,
         base_dir=p.parent,
     )
 

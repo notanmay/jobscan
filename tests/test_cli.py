@@ -143,3 +143,21 @@ def test_min_keep_outside_0_to_1_is_refused(tmp_path, value):
     path.write_text(cli.EXAMPLE_CONFIG.replace("min_keep: 0.2", f"min_keep: {value}"))
     with pytest.raises(config.ConfigError, match="between 0 and 1"):
         config.load(path)
+
+
+def test_show_hides_jobs_below_min_stars(cfg_path, capsys):
+    cfg_path.write_text(cfg_path.read_text() + "min_stars: 3\noutput: t.csv\n")
+    jobs = [Job(source="indeed", title=t, company=t, job_id=t, prescore=1.0)
+            for t in ("Great", "Okay", "Poor", "Unrated")]
+    out = cfg_path.with_name("t.csv")
+    tracker.merge(out, jobs, 0.2)
+    tracker.apply_scores(out, [{"job_id": "Great", "stars": 5}, {"job_id": "Okay", "stars": 3},
+                               {"job_id": "Poor", "stars": 2}])
+
+    cli.main(["show", "--config", str(cfg_path)])
+    text = capsys.readouterr().out
+    assert "Great" in text and "Okay" in text and "Poor" not in text
+    assert "1 rated below 3 stars, 1 not rated yet" in text
+
+    cli.main(["show", "--min-stars", "0", "--config", str(cfg_path)])
+    assert "Poor" in capsys.readouterr().out

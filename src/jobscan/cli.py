@@ -59,9 +59,10 @@ sources:                       # all on by default; set false to skip a board
   naukri: true
   spool: true
   wellfound: true
+min_stars: 3                   # only show jobs Claude rated this high or better (1-5)
 output: tracking/tracker.csv  # all of jobscan's files go in this folder
 prescore:
-  min_keep: 0.2                # jobs scoring below this are kept but marked 'filtered'
+  min_keep: 0.2                # 0 to 1, not stars: rough cut before rating, 0.2 is fine
 """
 
 
@@ -207,11 +208,15 @@ def cmd_show(args) -> int:
         return 0
 
     visible = [r for r in rows if r.get("status") not in {"filtered", "rejected", "ignored"}]
-    if args.min_stars:
-        visible = [r for r in visible if _int(r.get("score")) >= args.min_stars]
-    visible.sort(key=_sort_key, reverse=True)
+    min_stars = cfg.min_stars if args.min_stars is None else args.min_stars
+    shown = [r for r in visible if _int(r.get("score")) >= min_stars]
+    shown.sort(key=_sort_key, reverse=True)
 
-    _print_table(visible)
+    _print_table(shown)
+    if len(shown) < len(visible):
+        unrated = sum(not _int(r.get("score")) for r in visible)
+        print(f"Not shown: {len(visible) - len(shown) - unrated} rated below {min_stars} stars, "
+              f"{unrated} not rated yet.")
     return 0
 
 
@@ -292,7 +297,8 @@ def build_parser() -> argparse.ArgumentParser:
     pa.set_defaults(func=cmd_apply_scores)
 
     pw = sub.add_parser("show", parents=[common], help="print a digest of tracked jobs")
-    pw.add_argument("--min-stars", type=int, default=0, help="only jobs with >= N stars")
+    pw.add_argument("--min-stars", type=int,
+                    help="only jobs with >= N stars (default: min_stars in the config; 0 = all)")
     pw.set_defaults(func=cmd_show)
     return p
 

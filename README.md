@@ -91,6 +91,7 @@ These are the `config.yaml` settings you are most likely to change.
 | `experience` | Your range in years |
 | `freshness_days` | How recent a posting must be |
 | `results_wanted` | Maximum results per search |
+| `min_stars` | Only show jobs rated this high or better, such as `3` |
 | `sources` | Turn boards on or off |
 
 **Outside India:** the defaults are for India, the only place jobscan has been tested. For
@@ -147,7 +148,7 @@ jobscan scan                                # scan and update the tracker
 jobscan scan --source wellfound --days 7    # one board, looking further back
 jobscan pending --pretty --limit 4          # resume and unrated jobs, as JSON
 jobscan apply-scores scores.json            # save ratings
-jobscan show --min-stars 4                  # list the best matches
+jobscan show                                # list jobs rated min_stars or better
 ```
 
 To run the tests: `pip install pytest && pytest`.
