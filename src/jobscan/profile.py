@@ -112,8 +112,9 @@ def _parse_skills(section: str) -> list[str]:
         # strip a leading "**Label:**" category tag if present
         line = re.sub(r"^\s*\*\*[^*]+:\*\*", "", line)
         line = _HTML.sub("", line)
-        # split on list separators only — keep dotted names like Node.js intact
-        for token in re.split(r"[,;|]", line):
+        # Split on list separators, and brackets so "AWS (Lambda, ECS)" gives three
+        # skills. Dotted names like Node.js stay intact.
+        for token in re.split(r"[,;|()]", line):
             token = token.strip(" *-.\t()")
             if 1 < len(token) <= 40:
                 skills.append(token)

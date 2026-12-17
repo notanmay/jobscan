@@ -135,3 +135,11 @@ def test_interrupted_write_keeps_the_old_tracker(tmp_path, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         tracker.merge(out, [job], 0.2)
     assert out.read_text() == before
+
+
+@pytest.mark.parametrize("value", ["3", "-1"])
+def test_min_keep_outside_0_to_1_is_refused(tmp_path, value):
+    path = tmp_path / "config.yaml"
+    path.write_text(cli.EXAMPLE_CONFIG.replace("min_keep: 0.2", f"min_keep: {value}"))
+    with pytest.raises(config.ConfigError, match="between 0 and 1"):
+        config.load(path)

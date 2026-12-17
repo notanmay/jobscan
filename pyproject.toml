@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jobscan"
-version = "0.1.0"
+version = "0.1.1"
 description = "Scan job boards, score matches against your resume with Claude Code, track them in a CSV."
 readme = "README.md"
 requires-python = ">=3.9"

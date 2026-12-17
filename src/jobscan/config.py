@@ -110,6 +110,10 @@ def _build(raw: dict, p: Path) -> Config:
     sources = dict(DEFAULT_SOURCES)
     sources.update(raw.get("sources") or {})
     prescore = raw.get("prescore") or {}
+    min_keep = float(prescore.get("min_keep", 0.2))
+    if not 0 <= min_keep <= 1:  # above 1, every job would be silently filtered out
+        raise ValueError(f"`prescore.min_keep` must be between 0 and 1, not {min_keep:g}. "
+                         "It isn't a star rating; 0.2 is a good value")
 
     return Config(
         resume=str(raw["resume"]),
@@ -125,7 +129,7 @@ def _build(raw: dict, p: Path) -> Config:
         country_indeed=str(raw.get("country_indeed", "India")),
         sources=sources,
         output=str(raw.get("output", "tracking/tracker.csv")),
-        prescore_min_keep=float(prescore.get("min_keep", 0.2)),
+        prescore_min_keep=min_keep,
         base_dir=p.parent,
     )
 

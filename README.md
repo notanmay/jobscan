@@ -3,8 +3,8 @@
 A Claude Code plugin that scans job boards, rates every opening against your resume from 1 to
 5 stars, and keeps the results in a CSV you own.
 
-Claude Code does the rating, so there is no separate LLM API key to buy. Scanning runs on
-[Apify](https://apify.com), which charges a small amount per job found.
+The plugin is free and open source. Claude Code does the rating, so there is no separate LLM
+API key to buy. Scanning runs on [Apify](https://apify.com), which bills your own account.
 
 ## What you need
 
@@ -52,9 +52,10 @@ it finishes.
 
 ## What it costs
 
-- **Apify** charges per job found. The example config (4 search phrases, up to 100 results
-  each) costs **at most about $1.55 per scan** at Apify's free-plan prices as of December
-  2026. LinkedIn is over half of that.
+jobscan is free and open source. Running it uses two services you pay for yourself:
+
+- **Apify** charges your account for the scrapers (called Actors) that jobscan runs, based
+  mostly on how many jobs they return. Prices are on each Actor's Apify page. Indeed is free.
 - **Claude** usage counts toward your normal plan limits. Rating hundreds of jobs uses a lot,
   so Claude asks how many to rate when there are more than about 50.
 

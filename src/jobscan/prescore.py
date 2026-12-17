@@ -1,8 +1,8 @@
 """Cheap, deterministic stage-1 relevance signal (0..1).
 
-Not the real scoring — that's Claude's job. This only exists to filter the
-obvious misfits before Claude looks at anything, so we don't spend attention
-scoring a 'Staff, 10+ yrs' role for a 4-YOE candidate.
+Not the real scoring: that's Claude's job. It decides which jobs Claude looks at
+first, and filters the obvious misfits, so we don't spend attention scoring a
+'Staff, 10+ yrs' role for a 4-YOE candidate.
 """
 
 from __future__ import annotations
@@ -17,6 +17,18 @@ _WORD = re.compile(r"[a-z0-9+#.]+")
 _EXP_RANGE = re.compile(r"(\d{1,2})\s*(?:-|to)\s*(\d{1,2})")
 _EXP_MIN = re.compile(r"(\d{1,2})\s*\+")
 
+# "3-5 years", "8+ yrs", "5 years" in a description.
+_YEARS = re.compile(
+    r"(?<![\d.$])(\d{1,2})\s*\+?\s*(?:(?:-|–|—|to)\s*(\d{1,2})\s*\+?\s*)?(?:years?|yrs?)\b", re.I)
+_EXPERIENCE = re.compile(r"experience|\bexp\b", re.I)
+
+# Years a title implies. Most boards give no number of years, only a title.
+_EXECUTIVE = {"principal", "staff", "director", "vp", "avp", "svp", "president", "head", "chief"}
+_SENIOR = {"senior", "sr", "lead"}
+_JUNIOR = {"intern", "internship", "trainee", "fresher", "apprentice"}
+_EXECUTIVE_YEARS = 8
+_SENIOR_YEARS = 5
+
 
 def _tokens(s: str) -> set[str]:
     return set(_WORD.findall((s or "").lower()))
@@ -25,9 +37,9 @@ def _tokens(s: str) -> set[str]:
 def prescore(job: Job, profile: Profile, config: Config) -> float:
     role = _role_match(job.title, config.roles, profile.titles)
     skill = _skill_hits(job, profile)
-    exp = _exp_fit(job.experience_required, config)
+    exp = _exp_fit(job, profile, config)
     loc = _loc_fit(job, config)
-    score = 0.40 * role + 0.30 * skill + 0.15 * exp + 0.15 * loc
+    score = 0.35 * role + 0.25 * skill + 0.30 * exp + 0.10 * loc
     return round(min(1.0, score), 3)
 
 
@@ -49,20 +61,52 @@ def _skill_hits(job: Job, profile: Profile) -> float:
     if not profile.skills:
         return 0.5  # neutral when we couldn't parse skills
     haystack = f"{job.title} {job.description} {job.experience_required}".lower()
-    hits = sum(1 for s in profile.skills if s.lower() in haystack)
-    return min(1.0, hits / 5.0)
+    hits = sum(1 for s in profile.skills if _mentions(haystack, s.lower()))
+    return min(1.0, hits / 8.0)
 
 
-def _exp_fit(experience_required: str, config: Config) -> float:
-    lo, hi = _parse_exp(experience_required)
+def _mentions(haystack: str, skill: str) -> bool:
+    """Whole-word match, so 'Git' isn't found in 'digital'. Allows for common spelling
+    differences: Node.js / NodeJS, REST API / REST APIs."""
+    pattern = re.escape(skill).replace(r"\.", r"[. ]?")
+    return re.search(rf"(?<![a-z0-9]){pattern}s?(?![a-z0-9])", haystack) is not None
+
+
+def _exp_fit(job: Job, profile: Profile, config: Config) -> float:
+    """1 when the years asked for fit the user's band, falling to 0 as they move away."""
+    lo, hi = _parse_exp(job.experience_required)
+    if lo is None and hi is None:
+        lo, hi = _years_in_text(job.description)
+
+    # A title the user already holds or is looking for says nothing about a mismatch.
+    own = set().union(*(_tokens(t) for t in [*config.roles, *profile.titles]))
+    title = {w.strip(".") for w in _tokens(job.title)} - own
+    if title & _EXECUTIVE:
+        lo = max(lo or 0, _EXECUTIVE_YEARS)
+        hi = max(hi, lo) if hi is not None else None
+    elif lo is None and hi is None and title & _SENIOR:
+        lo = _SENIOR_YEARS
+    elif lo is None and hi is None and title & _JUNIOR:
+        hi = 0
+
     if lo is None and hi is None:
         return 0.5  # unknown -> neutral
     lo = lo if lo is not None else 0
     hi = hi if hi is not None else 99
-    # overlap between the job's band and the candidate's acceptable band
-    if hi < config.exp_min or lo > config.exp_max:
-        return 0.0
-    return 1.0
+    gap = max(lo - config.exp_max, config.exp_min - hi, 0)
+    return max(0.0, 1.0 - gap / 2) if gap else 1.0
+
+
+def _years_in_text(text: str):
+    """First "N years" near the word experience. Skips "20 years of history"."""
+    for m in _YEARS.finditer(text or ""):
+        lo = int(m.group(1))
+        hi = int(m.group(2)) if m.group(2) else None
+        if lo > 20 or (hi is not None and hi < lo):
+            continue
+        if _EXPERIENCE.search(text[max(0, m.start() - 60):m.end() + 60]):
+            return lo, hi
+    return None, None
 
 
 def _parse_exp(text: str):

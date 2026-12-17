@@ -39,3 +39,8 @@ def test_estimates_yoe_from_date_ranges():
 def test_handles_freeform_resume():
     prof = profile.parse("just some freeform notes, no structure at all")
     assert prof.raw_text  # never crashes, raw text preserved
+
+
+def test_bracketed_skills_are_split():
+    prof = profile.parse("## Skills\n\n**Cloud:** AWS (Lambda, ECS), Node.js\n")
+    assert prof.skills == ["AWS", "Lambda", "ECS", "Node.js"]
